@@ -1,0 +1,6 @@
+{
+  "name": "QuadTV",
+  "description": "TCL 55P635 Google TV için aynı anda 4 canlı TV kanalını izleme, M3U oynatma listesi ve kumanda odaklı çoklu yayın uygulaması.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
