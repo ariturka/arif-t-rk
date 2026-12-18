@@ -1,0 +1,63 @@
+name: Build Plain APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare keystore and permissions
+        run: |
+          chmod +x gradlew
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+          if [ ! -f .env ] && [ -f .env.example ]; then
+            cp .env.example .env
+          fi
+
+      - name: Build universal plain APK
+        run: ./gradlew assembleDebug
+
+      - name: Prepare QuadTV.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk QuadTV.apk
+
+      - name: Publish direct QuadTV.apk to GitHub Releases
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest QuadTV.apk --clobber
+          else
+            gh release create latest QuadTV.apk \
+              --target "${{ github.sha }}" \
+              --title "QuadTV APK" \
+              --notes "Doğrudan kurulabilir tek parça düz APK dosyası."
+          fi
+
+      - name: Upload QuadTV.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuadTV-APK
+          path: QuadTV.apk

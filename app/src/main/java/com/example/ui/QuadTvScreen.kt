@@ -293,15 +293,10 @@ fun QuadTvScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
             ControlDock(
-                activeAudioSlot = uiState.activeAudioSlot,
                 isAllMuted = uiState.isAllMuted,
                 focusedSlot = uiState.focusedSlot,
                 firstDockFocusRequester = dockFocusRequester,
                 returnToWallFocusRequester = slotFocusRequesters[uiState.focusedSlot.coerceIn(0, 3)],
-                onSelectAudioSlot = { slot ->
-                    recordInteraction()
-                    viewModel.selectAudioSlot(slot)
-                },
                 onToggleMuteAll = {
                     recordInteraction()
                     viewModel.toggleMuteAll()
