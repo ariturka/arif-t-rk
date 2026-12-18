@@ -52,6 +52,63 @@ jobs:
             cp .env.example .env
           fi
 
+      - name: Resolve available KSP plugin version
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, urllib.request, xml.etree.ElementTree as ET
+
+          toml_path = pathlib.Path("gradle/libs.versions.toml")
+          toml = toml_path.read_text(encoding="utf-8")
+          m_cur = re.search(r'^googleDevtoolsKsp\s*=\s*"([^"]+)"', toml, re.M)
+          m_kt = re.search(r'^kotlin\s*=\s*"([^"]+)"', toml, re.M)
+          if not m_cur:
+              print("googleDevtoolsKsp not found in libs.versions.toml")
+              raise SystemExit(0)
+
+          current = m_cur.group(1)
+          kotlin_ver = m_kt.group(1) if m_kt else ""
+          urls = [
+              "https://repo.maven.apache.org/maven2/com/google/devtools/ksp/com.google.devtools.ksp.gradle.plugin/maven-metadata.xml",
+              "https://plugins.gradle.org/m2/com/google/devtools/ksp/com.google.devtools.ksp.gradle.plugin/maven-metadata.xml",
+          ]
+          versions = []
+          for u in urls:
+              try:
+                  req = urllib.request.Request(u, headers={"User-Agent": "github-actions-build/1.0"})
+                  xml_data = urllib.request.urlopen(req, timeout=20).read()
+                  root = ET.fromstring(xml_data)
+                  versions = [el.text.strip() for el in root.findall(".//version") if el.text]
+                  if versions:
+                      print(f"Loaded {len(versions)} KSP versions from {u}")
+                      print("Latest 15:", versions[-15:])
+                      break
+              except Exception as e:
+                  print(f"Failed to read {u}: {e}")
+
+          if not versions:
+              raise SystemExit("Could not fetch KSP metadata from Maven repositories")
+
+          if current in versions:
+              print(f"KSP {current} is listed in metadata; keeping as-is.")
+              raise SystemExit(0)
+
+          def pick():
+              if kotlin_ver:
+                  pref = [v for v in versions if v.startswith(kotlin_ver + "-") and not re.search(r"(alpha|beta|rc|dev|snapshot)", v, re.I)]
+                  if pref:
+                      return sorted(pref, key=lambda v: tuple(int(x) for x in re.findall(r"\d+", v.split("-", 1)[1])))[-1]
+              pure = [v for v in versions if re.fullmatch(r"\d+\.\d+\.\d+", v)]
+              if pure:
+                  return sorted(pure, key=lambda v: tuple(int(x) for x in v.split(".")))[-1]
+              stable = [v for v in versions if not re.search(r"(alpha|beta|rc|dev|snapshot)", v, re.I)]
+              return stable[-1] if stable else versions[-1]
+
+          chosen = pick()
+          print(f"Replacing missing KSP {current} with available version {chosen}")
+          new_toml = re.sub(r'^(googleDevtoolsKsp\s*=\s*)"[^"]+"', rf'\1"{chosen}"', toml, flags=re.M)
+          toml_path.write_text(new_toml, encoding="utf-8")
+          PY
+
       - name: Build universal plain APK
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
